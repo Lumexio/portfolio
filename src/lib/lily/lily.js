@@ -207,8 +207,24 @@ export function lilyRenderer(model = buildLily(), { zoom = 1 } = {}) {
     Object.assign(out, { W, H, chars: new Array(n).fill(' '), fg: new Uint8ClampedArray(n * 3), halo: new ImageData(W, H) });
   }
 
-  /** t in seconds; yaw/pitch in radians, added on top of the automatic spin and tilt. */
-  function render(t, yaw = 0, pitch = 0) {
+  // grade: pink filter, neon saturation, soft tone map (same curve as orchid.py); writes into g3out
+  const g3out = new Float32Array(3);
+  function grade(r, g, b, lift) {
+    r = r * TINT[0] + (lift ? LIFT[0] : 0); g = g * TINT[1] + (lift ? LIFT[1] : 0); b = b * TINT[2] + (lift ? LIFT[2] : 0);
+    const m = (r + g + b) / 3;
+    g3out[0] = 1 - Math.exp(-Math.max(0, m + (r - m) * 1.7) * 2.4);
+    g3out[1] = 1 - Math.exp(-Math.max(0, m + (g - m) * 1.7) * 2.4);
+    g3out[2] = 1 - Math.exp(-Math.max(0, m + (b - m) * 1.7) * 2.4);
+    return g3out;
+  }
+
+  /**
+   * t in seconds; yaw/pitch in radians, added on top of the automatic spin and tilt.
+   * view (optional, in cells): cx/cy flower centre, S scale, hw/hh half-size of the flower's box.
+   * Vignette, backdrop and bloom follow the flower's box, so the canvas can be much larger than
+   * the flower without visible edges. Without a view the flower fills the canvas as in orchid.py.
+   */
+  function render(t, yaw = 0, pitch = 0, view = {}) {
     const { P, N, C, n } = model;
     const chars = out.chars;
     const a = t * SPIN + yaw, tilt = TILT + 0.06 * Math.sin(t * 0.7) + pitch;
@@ -216,7 +232,9 @@ export function lilyRenderer(model = buildLily(), { zoom = 1 } = {}) {
     // R = Rx(tilt) @ Ry(a)
     const r00 = ca, r02 = sa, r10 = st * sa, r11 = ct, r12 = -st * ca, r20 = -ct * sa, r21 = st, r22 = ct * ca;
     const oy = 0.08 * Math.sin(t * 1.1);
-    const S = Math.min(W * 0.62, H * 1.9) * zoom, cx = W / 2, cy = H / 2 + H * 0.04;
+    const {
+      cx = W / 2, cy = H / 2 + H * 0.04, S = Math.min(W * 0.62, H * 1.9) * zoom, hw = W / 2, hh = H / 2,
+    } = view;
 
     zbuf.fill(Infinity); L.fill(0); Col.fill(0); surf.fill(0); chars.fill(' ');
 
@@ -232,13 +250,16 @@ export function lilyRenderer(model = buildLily(), { zoom = 1 } = {}) {
       let ndv = nx * vx + ny * vy + nz * vz;
       if (ndv + 1e-9 < 0) { nx = -nx; ny = -ny; nz = -nz; ndv = -ndv; } // two-sided petals
       const diff = clamp01(nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]);
-      const h = unit([vx + LIGHT[0], vy + LIGHT[1], vz + LIGHT[2]]);
-      const spec = clamp01(nx * h[0] + ny * h[1] + nz * h[2]) ** 24;
+      let hx = vx + LIGHT[0], hy = vy + LIGHT[1], hz = vz + LIGHT[2];
+      const hl = Math.hypot(hx, hy, hz) + 1e-9; hx /= hl; hy /= hl; hz /= hl;
+      const spec = clamp01(nx * hx + ny * hy + nz * hz) ** 24;
       const rim = (1 - ndv) ** 3;
       zbuf[cell] = z;
       L[cell] = 0.06 + 0.6 * diff ** 1.2 + 0.5 * spec + 0.3 * rim;
-      const shade = 0.25 + 0.95 * diff;
-      for (let k = 0; k < 3; k++) Col[cell * 3 + k] = C[q + k] * shade + spec * SPEC[k] * 0.8 + rim * NEON[k] * 0.8;
+      const shade = 0.25 + 0.95 * diff, c3 = cell * 3;
+      Col[c3] = C[q] * shade + spec * SPEC[0] * 0.8 + rim * NEON[0] * 0.8;
+      Col[c3 + 1] = C[q + 1] * shade + spec * SPEC[1] * 0.8 + rim * NEON[1] * 0.8;
+      Col[c3 + 2] = C[q + 2] * shade + spec * SPEC[2] * 0.8 + rim * NEON[2] * 0.8;
     }
     for (let c = 0; c < W * H; c++) {
       if (zbuf[c] < Infinity) { surf[c] = 1; chars[c] = RAMP[Math.min(RAMP.length - 1, Math.max(0, Math.floor(L[c] * RAMP.length)))]; }
@@ -262,43 +283,57 @@ export function lilyRenderer(model = buildLily(), { zoom = 1 } = {}) {
     // bloom: bright parts bleed light into neighbours
     for (let c = 0; c < W * H; c++) {
       const f = surf[c] ? 0.25 + clamp01(L[c] - 0.35) * 1.6 : 0;
-      for (let k = 0; k < 3; k++) src[c * 3 + k] = Col[c * 3 + k] * f;
+      src[c * 3] = Col[c * 3] * f; src[c * 3 + 1] = Col[c * 3 + 1] * f; src[c * 3 + 2] = Col[c * 3 + 2] * f;
     }
     blur(src, 1, glowNear);
-    blur(src, Math.max(2, Math.floor(H / 10)), glowFar);
+    blur(src, Math.max(2, Math.floor(hh / 5)), glowFar);
 
     const fg = out.fg, halo = out.halo.data;
-    const sat = (c) => { const m = (c[0] + c[1] + c[2]) / 3; return c.map((x) => 1 - Math.exp(-Math.max(0, m + (x - m) * 1.7) * 2.4)); };
+    const top = cy - hh;
     for (let yy = 0; yy < H; yy++) {
+      const dy = (yy - cy) / hh, ey = (yy - cy) / (hh * 1.6);
+      const sky = clamp01((yy - top) / (2 * hh)); // space gradient runs down the flower's box
       for (let xx = 0; xx < W; xx++) {
-        const c = yy * W + xx, g3 = c * 3;
-        const gl = [0, 1, 2].map((k) => glowNear[g3 + k] * 0.55 + glowFar[g3 + k] * 0.9);
-        const g = Math.max(gl[0], gl[1], gl[2]);
-        const dx = (xx - cx) / cx, dy = (yy - cy) / (H / 2);
+        const c = yy * W + xx, g3 = c * 3, p4 = c * 4;
+        const gr = glowNear[g3] * 0.55 + glowFar[g3] * 0.9;
+        const gg = glowNear[g3 + 1] * 0.55 + glowFar[g3 + 1] * 0.9;
+        const gb = glowNear[g3 + 2] * 0.55 + glowFar[g3 + 2] * 0.9;
+        const g = Math.max(gr, gg, gb);
+        const dx = (xx - cx) / hw;
         const vign = Math.min(1, Math.max(0.15, 1 - 0.6 * (dx * dx + dy * dy)));
-        let col;
+        let r = 0, gn = 0, b = 0, v = vign, lit = true;
         if (surf[c]) {
-          col = [0, 1, 2].map((k) => Col[g3 + k] * 1.25 + gl[k] * 0.35);
+          r = Col[g3] * 1.25 + gr * 0.35; gn = Col[g3 + 1] * 1.25 + gg * 0.35; b = Col[g3 + 2] * 1.25 + gb * 0.35;
         } else if (g > 0.1) {
           chars[c] = HAZE[Math.min(HAZE.length - 1, Math.floor(g * 4))];
-          col = gl.map((x) => x * 1.7);
+          r = gr * 1.7; gn = gg * 1.7; b = gb * 1.7;
         } else {
           const sb = 0.5 + 0.5 * Math.sin(t * 1.7 + starPh[c]);
           if (starMask[c] && sb > 0.25) {
             chars[c] = sb > 0.9 ? '+' : sb > 0.6 ? "'" : '.';
-            const b = 0.25 + 0.6 * sb;
-            col = [0.75 * b, 0.65 * b, b];
-          } else col = [0, 0, 0];
+            const k = 0.25 + 0.6 * sb;
+            r = 0.75 * k; gn = 0.65 * k; b = k;
+            v = Math.max(vign, 0.5); // stars stay faintly visible across the whole hero
+          } else lit = false;
         }
-        // grade: pink filter, neon saturation, soft tone map, vignette, posterize
-        const gc = sat(col.map((x, k) => x * TINT[k] + LIFT[k]));
-        for (let k = 0; k < 3; k++) fg[g3 + k] = Math.floor((clamp01(gc[k] * vign) * 255) / 12) * 12;
-        // backdrop: space gradient + halo (dimmer behind glyphs so they pop), graded like the terminal
+        if (lit) {
+          const o = grade(r, gn, b, true);
+          fg[g3] = Math.floor((clamp01(o[0] * v) * 255) / 12) * 12;
+          fg[g3 + 1] = Math.floor((clamp01(o[1] * v) * 255) / 12) * 12;
+          fg[g3 + 2] = Math.floor((clamp01(o[2] * v) * 255) / 12) * 12;
+        }
+        // backdrop: space gradient + halo (dimmer behind glyphs), fading out in a wide ellipse around the flower
+        const ex = (xx - cx) / (hw * 1.6);
+        const fade = Math.max(0, 1 - ex * ex - ey * ey) ** 1.5;
+        if (fade <= 0) { halo[p4 + 3] = 0; continue; }
         const f = surf[c] ? 0.1 : 0.22;
-        const bc = sat([0, 1, 2].map((k) => (SPACE_TOP[k] + (SPACE_BOT[k] - SPACE_TOP[k]) * (yy / H) + gl[k] * f) * TINT[k] + LIFT[k]));
-        const fade = Math.max(0, 1 - dx * dx - dy * dy) ** 1.5; // 0 at the canvas edges
-        const p4 = c * 4;
-        for (let k = 0; k < 3; k++) halo[p4 + k] = clamp01(bc[k] * vign) * 255;
+        const o = grade(
+          SPACE_TOP[0] + (SPACE_BOT[0] - SPACE_TOP[0]) * sky + gr * f,
+          SPACE_TOP[1] + (SPACE_BOT[1] - SPACE_TOP[1]) * sky + gg * f,
+          SPACE_TOP[2] + (SPACE_BOT[2] - SPACE_TOP[2]) * sky + gb * f,
+          true,
+        );
+        halo[p4] = clamp01(o[0] * vign) * 255; halo[p4 + 1] = clamp01(o[1] * vign) * 255; halo[p4 + 2] = clamp01(o[2] * vign) * 255;
         halo[p4 + 3] = fade * 255;
       }
     }

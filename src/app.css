@@ -60,6 +60,7 @@ html {
 
 body {
   margin: 0;
+  overflow-x: clip; /* the hero art is 100vw wide, which includes the scrollbar */
   min-width: 20rem;
   font-size: var(--step-1);
 }
