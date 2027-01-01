@@ -1,5 +1,7 @@
 <script>
   import LilyCanvas from './lily/LilyCanvas.svelte';
+
+  let stage;
 </script>
 
 <header class="hero wrap">
@@ -15,8 +17,15 @@
     </p>
   </div>
 
+  {#if stage}<LilyCanvas anchor="{stage}" />{/if}
+
   <figure class="art">
-    <div class="stage"><LilyCanvas /></div>
+    <div
+      class="stage"
+      bind:this="{stage}"
+      role="img"
+      aria-label="A pink lily drawn in text characters, slowly turning among small stars"
+    ></div>
     <figcaption>Drawn in text characters by a 3D renderer I wrote, running live in your browser.</figcaption>
   </figure>
 </header>
@@ -29,7 +38,7 @@
     align-items: center;
     gap: var(--space-4);
     padding-block: var(--space-4);
-    overflow-x: clip; /* the art bleeds to the window edge; 100vw includes the scrollbar */
+    position: relative; /* the lily canvas is positioned against the hero */
   }
 
   .intro {
@@ -80,7 +89,7 @@
   }
 
   .art {
-    /* bleed into the column gap and out to the right edge of the window */
+    /* the flower's box: bleeds into the column gap and out to the right edge of the window */
     margin: 0 calc(-1 * (max(0px, (100vw - var(--page)) / 2) + var(--gutter))) 0 calc(-1 * var(--space-4));
     height: min(86svh, 50rem);
     display: grid;
