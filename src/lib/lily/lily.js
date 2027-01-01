@@ -2,15 +2,15 @@
 // Differences from the terminal version: no scanlines or flicker, a zoom option, and the
 // space backdrop fades to transparent in an ellipse so the canvas has no visible edge.
 
-const RAMP = '.,:;=+*#%@'; // surface brightness, dark -> bright
-const HAZE = ' .:-'; // glow-only cells around the flower
+export const RAMP = '.,:;=+*#%@'; // surface brightness, dark -> bright
+export const HAZE = ' .:-'; // glow-only cells around the flower
 const DIST = 3.6;
 const TILT = -0.8;
 const SPIN = 0.55;
 const LIGHT = unit([-0.45, 0.75, -0.5]);
-const NEON = [1.0, 0.25, 0.85];
-const TINT = [1.0, 0.8, 0.96];
-const LIFT = [0.05, 0.0, 0.035];
+export const NEON = [1.0, 0.25, 0.85];
+export const TINT = [1.0, 0.8, 0.96];
+export const LIFT = [0.05, 0.0, 0.035];
 const SPEC = [1.0, 0.7, 0.95];
 const SPACE_TOP = [0.07, 0.02, 0.12], SPACE_BOT = [0.02, 0.0, 0.05];
 
@@ -20,11 +20,11 @@ const DEEP = [1.0, 0.05, 0.5];
 const SPOT = [0.45, 0.0, 0.22];
 const FRECKLE = 0.8; // lily.py uses 0.72; fewer freckles keep the tepals readable at small sizes
 
-function unit(v) {
+export function unit(v) {
   const l = Math.hypot(v[0], v[1], v[2]) + 1e-9;
   return [v[0] / l, v[1] / l, v[2] / l];
 }
-const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+export const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 
 // ------------------------------------------------------------ geometry
 function cloud() {
@@ -74,7 +74,7 @@ function petal(out, phi, L, W, curl, cup, lift, c0, c1, o = {}) {
 }
 
 /** Ellipsoid coloured c0 at the bottom to c1 at the tip. */
-function blob(out, center, radii, c0, c1, n = 40) {
+export function blob(out, center, radii, c0, c1, n = 40) {
   for (let i = 0; i < n; i++) {
     const th = (Math.PI * i) / (n - 1);
     for (let j = 0; j < 2 * n; j++) {
@@ -143,7 +143,7 @@ export function buildLily() {
 }
 
 // ------------------------------------------------------------ helpers
-function rng(seed) {
+export function rng(seed) {
   // mulberry32: small seeded PRNG so motes and stars stay put between reloads
   return () => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -162,7 +162,7 @@ function makeMotes(n = 70) {
 }
 
 /** Centered box mean with zero padding (numpy box() in orchid.py), 3 interleaved channels. */
-function boxPass(src, dst, W, H, r, horizontal) {
+export function boxPass(src, dst, W, H, r, horizontal) {
   const d = 2 * r + 1;
   const len = horizontal ? W : H, lines = horizontal ? H : W;
   for (let line = 0; line < lines; line++) {
