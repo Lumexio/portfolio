@@ -24,5 +24,9 @@ and this project follows semantic versioning when releases are tagged.
 
 ### Added
 
+- ASCII spacecraft (X-33 VentureStar, Starship, New Shepard, ASCA 3.0) fly past behind the page as you
+  scroll below the hero; faint over the text column, clear in the side margins, and they react to hover.
+- A "Hide text" button fades the page text so the ASCII art shows at full brightness; on small
+  screens the art uses finer glyphs and the ships' flight fits the narrower view.
 - Repository templates and pull-request build validation.
 - Dependabot updates for npm packages and GitHub Actions.

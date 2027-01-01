@@ -36,6 +36,7 @@
 
   --reveal: 1.6s;
   --quick: 0.15s;
+  --fade: 0.4s;
 
   color-scheme: dark;
   background: var(--void);
@@ -118,8 +119,28 @@ a:hover {
   white-space: nowrap;
 }
 
+/* "Hide text" (ShipField): the page text fades away so the ASCII art can be seen; the art canvases stay. */
+.intro,
+figcaption,
+main,
+#contact {
+  transition: opacity var(--fade) ease;
+}
+
+body.art-view :is(.intro, figcaption, main, #contact) {
+  opacity: 0.06;
+  pointer-events: none; /* no accidental taps on links you cannot see */
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+
+  .intro,
+  figcaption,
+  main,
+  #contact {
+    transition: none;
   }
 }

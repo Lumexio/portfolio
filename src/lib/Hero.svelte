@@ -118,7 +118,7 @@
 
     .art {
       margin-inline: calc(-1 * var(--gutter));
-      height: min(110vw, 36rem);
+      height: min(88vw, 32rem); /* the flower is width-limited on phones; a tighter box wastes less space */
     }
 
     figcaption {

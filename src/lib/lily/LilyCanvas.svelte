@@ -30,7 +30,8 @@
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      fontSize = Math.max(8, Math.min(12, ar.height / 58));
+      // smaller glyphs on narrow screens: about 70+ columns across the flower keeps it detailed
+      fontSize = Math.max(7, Math.min(12, ar.height / 58, ar.width / 49));
       ctx.font = `${fontSize}px ${FONT}`;
       cw = ctx.measureText('@').width;
       ch = cw * 2; // the renderer assumes terminal-shaped cells, twice as tall as wide
