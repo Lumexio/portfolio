@@ -23,7 +23,7 @@ body:
       options:
         - Page content or navigation
         - Responsive layout
-        - 3D model or animation
+        - ASCII lily or animation
         - Contact or external link
         - Build or deployment
     validations:
